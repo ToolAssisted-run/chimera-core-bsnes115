@@ -160,3 +160,28 @@ program) and `target-libretro`.
   controller wiring are the places it could differ.
 - HD Mode 7, the picture filters, run-ahead and bsnes's own rewind and
   savestates are frontend features Chimera does not need.
+
+## 2026-12-11: the picture handed out is in no state (Chimera's turbo states check)
+
+Chimera's Turbo seek runs frames without drawing them
+(`SetRenderingEnabled(0)`) and stores states on the way. A state stored on
+such a frame must be the same bytes as one stored on the same frame played
+with every frame drawn, or TAStudio's state history check reports it as bad.
+
+The picture handed out (`g_videoOut`) was in memory a state holds, so a
+state stored in a seek held the last picture drawn before it. Every frame
+drawn converts the whole picture again and nothing reads it back, so it is
+now `ECL_INVISIBLE`. Its size was set only on frames drawn; it is now worked
+out on every frame, so a mode change during a seek is in the state either
+way. bsnes itself draws every frame whatever the switch says, so nothing
+else changed. A state at frame 200 of the test below, every frame drawn,
+went from 4,150,504 to 3,917,032 bytes.
+
+The owner decided that every core's test script runs Chimera's check for
+this (user-decided, 2026-12-10): `engine:turbo-states` in
+`waterbox/tests/run-frontend.sh` records 300 idle frames of the test
+cartridge (Christmas Craze) into a project and compares the states at frames
+100, 200 and 300 stored drawn and not drawn (`chimera-run
+--check-turbo-states`, about 3 seconds). Before the change it named
+`g_videoOut`; with only that line put back, broken on purpose, it failed
+again and named `g_videoOut`.

@@ -82,10 +82,15 @@ static int g_inputToCol[BTN_PER_PAD];
 static uint g_port1 = SuperFamicom::ID::Device::Gamepad;
 static uint g_port2 = SuperFamicom::ID::Device::Gamepad;
 
-/* ---- video: xRGB1555 -> opaque BGRA ---- */
+/* ---- video: xRGB1555 -> opaque BGRA. The picture handed out is in no
+ * savestate: a Turbo seek runs frames without drawing them, and a state stored
+ * on the way must be the same bytes as one stored after the same frames drawn.
+ * Every frame drawn converts the whole picture again and nothing reads it
+ * back, so it is only output. Its size stays in the state and is worked out on
+ * every frame, drawn or not. ---- */
 #define VIDEO_MAX_W 512
 #define VIDEO_MAX_H 480
-static uint32_t g_videoOut[VIDEO_MAX_W * VIDEO_MAX_H];
+ECL_INVISIBLE static uint32_t g_videoOut[VIDEO_MAX_W * VIDEO_MAX_H];
 static int g_vwidth = 256, g_vheight = 224;
 static bool g_overscan;
 /* Turbo: while off, the picture is not converted. The emulator itself draws
@@ -457,7 +462,6 @@ auto Program::hackCompatibility() -> void
 
 auto Program::videoFrame(const uint16 *data, uint pitch, uint width, uint height, uint scale) -> void
 {
-	if (!g_render) return;
 	pitch >>= 1;
 	if (!g_overscan)
 	{
@@ -467,6 +471,9 @@ auto Program::videoFrame(const uint16 *data, uint pitch, uint width, uint height
 	}
 	if (width > VIDEO_MAX_W) width = VIDEO_MAX_W;
 	if (height > VIDEO_MAX_H) height = VIDEO_MAX_H;
+	g_vwidth = width;
+	g_vheight = height;
+	if (!g_render) return;
 	uint32_t *dst = g_videoOut;
 	for (uint y = 0; y < height; y++)
 	{
@@ -481,8 +488,6 @@ auto Program::videoFrame(const uint16 *data, uint pitch, uint width, uint height
 			*dst++ = b | g << 8 | r << 16 | 0xff000000u;
 		}
 	}
-	g_vwidth = width;
-	g_vheight = height;
 }
 
 static int16_t toSample(double v)
